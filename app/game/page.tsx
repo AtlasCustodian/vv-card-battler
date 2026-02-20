@@ -153,7 +153,7 @@ function GameContent() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col board-bg">
+    <div className="h-screen flex flex-col board-bg">
       {/* Score bar */}
       <div className="py-3 px-4 border-b border-[var(--border-dim)] flex items-center">
         <div className="flex-1">
@@ -185,7 +185,7 @@ function GameContent() {
         )}
 
         {/* Center - Board & phases */}
-        <div className="flex-1 flex flex-col items-center justify-center p-4 min-w-0">
+        <div className="flex-1 flex flex-col items-center justify-start overflow-y-auto p-4 min-w-0">
           {/* Player 0 compact bar above board during turn phase */}
           {gameState.phase === "turn" && gameState.players[0] && (
             <div className="mb-3 w-full max-w-sm">
@@ -199,7 +199,7 @@ function GameContent() {
             </div>
           )}
 
-          <div className="z-10">
+          <div className="z-10 my-auto">
             {gameState.phase === "draft" && (
               <DraftPhase
                 state={gameState}

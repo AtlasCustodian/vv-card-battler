@@ -26,7 +26,7 @@ export default function DraftPhase({ state, onDraftComplete }: DraftPhaseProps) 
   }
 
   return (
-    <div className="flex flex-col items-center gap-6 animate-slide-up">
+    <div className="flex flex-col items-center gap-4 animate-slide-up">
       <div className="text-center">
         <p className="text-xs uppercase tracking-widest text-[var(--text-muted)]">
           Draft Phase

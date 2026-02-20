@@ -195,7 +195,7 @@ export default function TurnPhase({ state, onStateChange }: TurnPhaseProps) {
     (!canDeployChampion || state.hasActed);
 
   return (
-    <div className="flex flex-col items-center gap-4">
+    <div className="flex flex-col items-center gap-3">
       {/* Turn info */}
       <div className="text-center">
         <p className="text-xs uppercase tracking-widest text-[var(--text-muted)]">
