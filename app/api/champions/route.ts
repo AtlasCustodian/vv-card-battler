@@ -28,30 +28,38 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const client = await pool.connect();
   try {
-    const result: Record<string, { id: string; name: string; returnRate: number; stabilityScore: number }[]> = {};
+    const client = await pool.connect();
+    try {
+      const result: Record<string, { id: string; name: string; returnRate: number; stabilityScore: number }[]> = {};
 
-    for (const factionId of factionIds) {
-      const res = await client.query(
-        `SELECT id, name, balance, standing
-         FROM champions
-         WHERE faction_id = $1
-         ORDER BY (balance - 15000) DESC, standing DESC
-         LIMIT 12`,
-        [factionId]
-      );
+      for (const factionId of factionIds) {
+        const res = await client.query(
+          `SELECT id, name, balance, standing
+           FROM champions
+           WHERE faction_id = $1
+           ORDER BY (balance - 15000) DESC, standing DESC
+           LIMIT 12`,
+          [factionId]
+        );
 
-      result[factionId] = res.rows.map((row: DbRow) => ({
-        id: row.id as string,
-        name: row.name as string,
-        returnRate: ((row.balance as number) - 15000) / 1000000,
-        stabilityScore: row.standing as number,
-      }));
+        result[factionId] = res.rows.map((row: DbRow) => ({
+          id: row.id as string,
+          name: row.name as string,
+          returnRate: ((row.balance as number) - 15000) / 1000000,
+          stabilityScore: row.standing as number,
+        }));
+      }
+
+      return NextResponse.json(result);
+    } finally {
+      client.release();
     }
-
-    return NextResponse.json(result);
-  } finally {
-    client.release();
+  } catch (err) {
+    console.error("Champions API error:", err);
+    return NextResponse.json(
+      { error: "Failed to load champions" },
+      { status: 500 }
+    );
   }
 }
