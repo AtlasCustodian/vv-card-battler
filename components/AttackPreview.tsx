@@ -91,6 +91,14 @@ export default function AttackPreview({
               </span>
             </span>
           </div>
+          {preview.attackerHealing != null && preview.attackerHealing > 0 && (
+            <div className="flex justify-between text-sm">
+              <span className="text-purple-400">Lifesteal Healing</span>
+              <span className="font-mono font-bold text-green-400">
+                +{preview.attackerHealing} HP
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Actions */}

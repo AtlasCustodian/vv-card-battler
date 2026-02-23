@@ -1,6 +1,6 @@
 "use client";
 
-import type { GameState, HexCoord } from "@/types/game";
+import type { GameState, HexCoord, BoardChampion } from "@/types/game";
 import { hexKey } from "@/lib/hexMath";
 import HexTile from "./HexTile";
 
@@ -12,6 +12,8 @@ interface HexGridProps {
   selectedHex?: HexCoord | null;
   onHexClick?: (coord: HexCoord) => void;
   onChampionClick?: (coord: HexCoord) => void;
+  onChampionHover?: (champion: BoardChampion | null, e: React.MouseEvent) => void;
+  onChampionHoverEnd?: () => void;
 }
 
 const HEX_SIZE = 38;
@@ -24,6 +26,8 @@ export default function HexGrid({
   selectedHex = null,
   onHexClick,
   onChampionClick,
+  onChampionHover,
+  onChampionHoverEnd,
 }: HexGridProps) {
   const validSet = new Set(validTargets.map(hexKey));
   const swapSet = new Set(swapTargets.map(hexKey));
@@ -67,6 +71,8 @@ export default function HexGrid({
               currentPlayerId={state.currentPlayerIndex}
               onClick={onHexClick}
               onChampionClick={onChampionClick}
+              onChampionHover={onChampionHover}
+              onChampionHoverEnd={onChampionHoverEnd}
             />
           );
         })}

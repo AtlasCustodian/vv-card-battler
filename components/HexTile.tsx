@@ -14,6 +14,8 @@ interface HexTileProps {
   currentPlayerId?: number;
   onClick?: (coord: HexCoord) => void;
   onChampionClick?: (coord: HexCoord) => void;
+  onChampionHover?: (champion: HexTileType["occupant"], e: React.MouseEvent) => void;
+  onChampionHoverEnd?: () => void;
 }
 
 export default function HexTile({
@@ -26,6 +28,8 @@ export default function HexTile({
   currentPlayerId,
   onClick,
   onChampionClick,
+  onChampionHover,
+  onChampionHoverEnd,
 }: HexTileProps) {
   const { x, y } = hexToPixel(tile.coord, hexSize);
   const points = getHexPoints(hexSize * 0.92);
@@ -106,6 +110,8 @@ export default function HexTile({
           selected={isSelected}
           isCurrentPlayer={tile.occupant.playerId === currentPlayerId}
           onClick={() => onChampionClick?.(tile.coord)}
+          onMouseEnter={(e) => onChampionHover?.(tile.occupant, e)}
+          onMouseLeave={onChampionHoverEnd}
         />
       )}
     </g>

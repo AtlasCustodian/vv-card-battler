@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import type { GameState, HexCoord } from "@/types/game";
+import type { GameState, HexCoord, BoardChampion } from "@/types/game";
 import { getValidPlacementTiles } from "@/lib/gameEngine";
 import { FACTION_THEMES } from "@/lib/factionThemes";
 import HexGrid from "./HexGrid";
 import Card from "./Card";
+import ChampionTooltip from "./ChampionTooltip";
 
 interface PlacementPhaseProps {
   state: GameState;
@@ -15,6 +16,11 @@ interface PlacementPhaseProps {
 export default function PlacementPhase({ state, onPlace }: PlacementPhaseProps) {
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
   const [selectedHex, setSelectedHex] = useState<HexCoord | null>(null);
+  const [hoveredChampion, setHoveredChampion] = useState<{
+    champion: BoardChampion;
+    x: number;
+    y: number;
+  } | null>(null);
 
   const player = state.players[state.currentPlayerIndex];
   const theme = FACTION_THEMES[player.factionId];
@@ -53,7 +59,19 @@ export default function PlacementPhase({ state, onPlace }: PlacementPhaseProps) 
         spawnZones={validTiles}
         selectedHex={selectedHex}
         onHexClick={handleHexClick}
+        onChampionHover={(champion, e) => {
+          if (champion) setHoveredChampion({ champion, x: e.clientX, y: e.clientY });
+        }}
+        onChampionHoverEnd={() => setHoveredChampion(null)}
       />
+
+      {hoveredChampion && (
+        <ChampionTooltip
+          champion={hoveredChampion.champion}
+          x={hoveredChampion.x}
+          y={hoveredChampion.y}
+        />
+      )}
 
       <div className="flex gap-3 flex-wrap justify-center">
         {player.hand.map((card) => (

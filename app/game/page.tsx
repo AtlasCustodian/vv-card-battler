@@ -18,6 +18,7 @@ import VictoryScreen from "@/components/VictoryScreen";
 import Interstitial from "@/components/Interstitial";
 import ScoreTracker from "@/components/ScoreTracker";
 import PlayerArea from "@/components/PlayerArea";
+import RulesOverlay from "@/components/RulesOverlay";
 
 function GameContent() {
   const searchParams = useSearchParams();
@@ -26,6 +27,7 @@ function GameContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pendingPhase, setPendingPhase] = useState<GameState["phase"] | null>(null);
+  const [showRules, setShowRules] = useState(false);
 
   const factionIds = (searchParams.get("factions")?.split(",") ?? []) as FactionId[];
 
@@ -156,6 +158,12 @@ function GameContent() {
     <div className="h-screen flex flex-col board-bg">
       {/* Score bar */}
       <div className="py-3 px-4 border-b border-[var(--border-dim)] flex items-center">
+        <button
+          className="btn-holo px-3 py-1.5 text-xs shrink-0 mr-3"
+          onClick={() => setShowRules(true)}
+        >
+          Rules
+        </button>
         <div className="flex-1">
           <ScoreTracker
             players={gameState.players}
@@ -267,6 +275,8 @@ function GameContent() {
           onRestart={() => router.push("/")}
         />
       )}
+
+      {showRules && <RulesOverlay onClose={() => setShowRules(false)} />}
     </div>
   );
 }

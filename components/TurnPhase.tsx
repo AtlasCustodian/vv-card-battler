@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useMemo } from "react";
-import type { GameState, HexCoord, CombatResult } from "@/types/game";
+import type { GameState, HexCoord, CombatResult, BoardChampion } from "@/types/game";
 import {
   drawCard,
   getMovableChampions,
@@ -16,13 +16,20 @@ import {
   playChampionFromHand,
   finishActionPhase,
   endTurn,
-  getValidPlacementTiles,
+  getValidDeploymentTiles,
+  hasAbilityAvailable,
+  getAbilityName,
+  resolveDefenderAbility,
+  resolveAttackerAbility,
+  resolveBruiserAbility,
+  previewBruiserAbility,
 } from "@/lib/gameEngine";
 import { FACTION_THEMES } from "@/lib/factionThemes";
 import { hexEquals } from "@/lib/hexMath";
 import HexGrid from "./HexGrid";
 import Card from "./Card";
 import AttackPreview from "./AttackPreview";
+import ChampionTooltip from "./ChampionTooltip";
 
 interface TurnPhaseProps {
   state: GameState;
@@ -37,17 +44,41 @@ export default function TurnPhase({ state, onStateChange }: TurnPhaseProps) {
     attacker: HexCoord;
     defender: HexCoord;
   } | null>(null);
+  const [abilityActive, setAbilityActive] = useState(false);
+  const [hoveredChampion, setHoveredChampion] = useState<{
+    champion: BoardChampion;
+    x: number;
+    y: number;
+  } | null>(null);
 
   const player = state.players[state.currentPlayerIndex];
   const theme = FACTION_THEMES[player.factionId];
 
+  const selectedChampion = useMemo(() => {
+    if (!selectedHex) return null;
+    const tile = state.board.find(
+      (t) => hexEquals(t.coord, selectedHex) && t.occupant?.playerId === state.currentPlayerIndex
+    );
+    return tile?.occupant ?? null;
+  }, [state, selectedHex]);
+
   const attackPreview: CombatResult | null = useMemo(() => {
     if (!pendingAttack) return null;
+    if (abilityActive && selectedChampion?.card.championClass === "bruiser") {
+      return previewBruiserAbility(state, pendingAttack.attacker, pendingAttack.defender);
+    }
     return previewAttack(state, pendingAttack.attacker, pendingAttack.defender);
-  }, [state, pendingAttack]);
+  }, [state, pendingAttack, abilityActive, selectedChampion]);
 
   const canAttack = state.turnActionType !== "deploy";
   const canDeploy = state.turnActionType !== "attack";
+
+  const abilityAvailable = useMemo(() => {
+    if (!selectedChampion) return false;
+    if (actionMode !== "attack") return false;
+    if (state.turnSubPhase !== "action") return false;
+    return hasAbilityAvailable(state, selectedChampion.card.id);
+  }, [state, selectedChampion, actionMode]);
 
   const getValidTargets = useCallback((): HexCoord[] => {
     if ((state.turnSubPhase === "move" || state.turnSubPhase === "move2") && selectedHex) {
@@ -67,7 +98,7 @@ export default function TurnPhase({ state, onStateChange }: TurnPhaseProps) {
         return getAttackTargets(state, selectedHex).map((c) => c.position);
       }
       if (actionMode === "play" && selectedHandCard) {
-        return getValidPlacementTiles(state, state.currentPlayerIndex);
+        return getValidDeploymentTiles(state, state.currentPlayerIndex);
       }
     }
 
@@ -114,7 +145,7 @@ export default function TurnPhase({ state, onStateChange }: TurnPhaseProps) {
       }
 
       if (actionMode === "play" && selectedHandCard) {
-        const validSpawns = getValidPlacementTiles(state, state.currentPlayerIndex);
+        const validSpawns = getValidDeploymentTiles(state, state.currentPlayerIndex);
         if (validSpawns.some((s) => hexEquals(s, coord))) {
           const newState = playChampionFromHand(state, selectedHandCard, coord);
           onStateChange(newState);
@@ -152,14 +183,44 @@ export default function TurnPhase({ state, onStateChange }: TurnPhaseProps) {
 
   function handleConfirmAttack() {
     if (!pendingAttack) return;
-    const newState = resolveAttack(state, pendingAttack.attacker, pendingAttack.defender);
+    const newState = abilityActive && selectedChampion?.card.championClass === "bruiser"
+      ? resolveBruiserAbility(state, pendingAttack.attacker, pendingAttack.defender)
+      : resolveAttack(state, pendingAttack.attacker, pendingAttack.defender);
     onStateChange(newState);
     setPendingAttack(null);
     setSelectedHex(null);
+    setAbilityActive(false);
   }
 
   function handleCancelAttack() {
     setPendingAttack(null);
+    setAbilityActive(false);
+  }
+
+  function handleUseAbility() {
+    if (!selectedChampion || !selectedHex) return;
+
+    const champClass = selectedChampion.card.championClass;
+
+    if (champClass === "defender") {
+      const newState = resolveDefenderAbility(state, selectedHex);
+      onStateChange(newState);
+      setSelectedHex(null);
+      setAbilityActive(false);
+      return;
+    }
+
+    if (champClass === "attacker") {
+      const newState = resolveAttackerAbility(state, selectedHex);
+      onStateChange(newState);
+      setSelectedHex(null);
+      setAbilityActive(false);
+      return;
+    }
+
+    if (champClass === "bruiser") {
+      setAbilityActive(true);
+    }
   }
 
   function handleFinishMoves() {
@@ -174,6 +235,7 @@ export default function TurnPhase({ state, onStateChange }: TurnPhaseProps) {
     setSelectedHandCard(null);
     setActionMode("none");
     setPendingAttack(null);
+    setAbilityActive(false);
   }
 
   function handleEndTurn() {
@@ -183,6 +245,7 @@ export default function TurnPhase({ state, onStateChange }: TurnPhaseProps) {
     setSelectedHandCard(null);
     setActionMode("none");
     setPendingAttack(null);
+    setAbilityActive(false);
   }
 
   const movableChamps = getMovableChampions(state, state.currentPlayerIndex);
@@ -225,7 +288,19 @@ export default function TurnPhase({ state, onStateChange }: TurnPhaseProps) {
         selectedHex={selectedHex}
         onHexClick={handleHexClick}
         onChampionClick={handleChampionClick}
+        onChampionHover={(champion, e) => {
+          if (champion) setHoveredChampion({ champion, x: e.clientX, y: e.clientY });
+        }}
+        onChampionHoverEnd={() => setHoveredChampion(null)}
       />
+
+      {hoveredChampion && (
+        <ChampionTooltip
+          champion={hoveredChampion.champion}
+          x={hoveredChampion.x}
+          y={hoveredChampion.y}
+        />
+      )}
 
       {/* Combat result flash */}
       {state.lastCombatResult && !pendingAttack && (
@@ -287,9 +362,26 @@ export default function TurnPhase({ state, onStateChange }: TurnPhaseProps) {
                   setActionMode("attack");
                   setSelectedHandCard(null);
                   setPendingAttack(null);
+                  setAbilityActive(false);
                 }}
               >
                 Attack{state.attackedChampions.size > 0 ? ` (${attackableChamps.length} left)` : ""}
+              </button>
+            )}
+            {actionMode === "attack" && abilityAvailable && selectedChampion && (
+              <button
+                className={`btn-holo ${
+                  abilityActive ? "ring-1 ring-amber-400" : ""
+                } ${
+                  selectedChampion.card.championClass === "defender"
+                    ? "text-green-400"
+                    : selectedChampion.card.championClass === "attacker"
+                      ? "text-orange-400"
+                      : "text-purple-400"
+                }`}
+                onClick={handleUseAbility}
+              >
+                {getAbilityName(selectedChampion.card.championClass)}
               </button>
             )}
             {canDeployChampion && (
@@ -299,6 +391,7 @@ export default function TurnPhase({ state, onStateChange }: TurnPhaseProps) {
                   setActionMode("play");
                   setSelectedHex(null);
                   setPendingAttack(null);
+                  setAbilityActive(false);
                 }}
                 disabled={player.hand.length === 0}
               >

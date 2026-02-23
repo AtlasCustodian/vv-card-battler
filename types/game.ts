@@ -84,6 +84,7 @@ export interface CombatResult {
   damage: number;
   defenderDestroyed: boolean;
   defenderRemainingHealth: number;
+  attackerHealing?: number;
 }
 
 export interface GameState {
@@ -100,6 +101,7 @@ export interface GameState {
   selectedChampionForMove: string | null;
   movedChampions: Set<string>;
   attackedChampions: Set<string>;
+  usedAbilityChampions: Set<string>;
   hasActed: boolean;
   hasDrawn: boolean;
   turnActionType: "attack" | "deploy" | null;

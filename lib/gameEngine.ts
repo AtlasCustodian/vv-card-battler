@@ -53,6 +53,7 @@ export function createInitialGameState(
     selectedChampionForMove: null,
     movedChampions: new Set(),
     attackedChampions: new Set(),
+    usedAbilityChampions: new Set(),
     hasActed: false,
     hasDrawn: false,
     turnActionType: null,
@@ -456,13 +457,16 @@ export function resolveAttack(
 
     const attackerTile = getTile(attackerCoord, newState.board);
     if (attackerTile?.occupant) {
+      const atkPlayer = newState.players[attackerTile.occupant.playerId];
+      atkPlayer.score += 3;
+
       attackerTile.occupant.position = { q: defenderCoord.q, r: defenderCoord.r };
       defenderTile.occupant = attackerTile.occupant;
       attackerTile.occupant = null;
     }
 
     newState.log.push(
-      `${result.attackerName} attacked ${result.defenderName} for ${result.damage} damage — ${result.defenderName} was destroyed! ${result.attackerName} advances.`
+      `${result.attackerName} attacked ${result.defenderName} for ${result.damage} damage — ${result.defenderName} was destroyed! ${result.attackerName} advances. (+3 kill points)`
     );
 
     checkElimination(newState, defender.playerId);
@@ -473,6 +477,205 @@ export function resolveAttack(
   }
 
   return newState;
+}
+
+// --- Champion Abilities (once per card) ---
+
+export function hasAbilityAvailable(state: GameState, cardId: string): boolean {
+  return !state.usedAbilityChampions.has(cardId);
+}
+
+export function getAbilityName(championClass: Card["championClass"]): string {
+  switch (championClass) {
+    case "defender": return "Heal (+10 HP)";
+    case "attacker": return "Cleave (All Adjacent)";
+    case "bruiser": return "Lifesteal";
+  }
+}
+
+export function resolveDefenderAbility(
+  state: GameState,
+  championCoord: HexCoord
+): GameState {
+  const newState = cloneState(state);
+  const tile = getTile(championCoord, newState.board);
+  if (!tile?.occupant) return state;
+
+  const champ = tile.occupant;
+  if (champ.card.championClass !== "defender") return state;
+  if (newState.usedAbilityChampions.has(champ.card.id)) return state;
+
+  const healAmount = Math.min(10, champ.card.maxHealth - champ.currentHealth);
+  champ.currentHealth = Math.min(champ.card.maxHealth, champ.currentHealth + 10);
+
+  newState.usedAbilityChampions.add(champ.card.id);
+  newState.attackedChampions.add(champ.card.id);
+  newState.turnActionType = "attack";
+  newState.log.push(
+    `${champ.card.name} used Heal — restored ${healAmount} HP (${champ.currentHealth}/${champ.card.maxHealth} HP).`
+  );
+
+  return newState;
+}
+
+export function resolveAttackerAbility(
+  state: GameState,
+  championCoord: HexCoord
+): GameState {
+  const newState = cloneState(state);
+  const tile = getTile(championCoord, newState.board);
+  if (!tile?.occupant) return state;
+
+  const champ = tile.occupant;
+  if (champ.card.championClass !== "attacker") return state;
+  if (newState.usedAbilityChampions.has(champ.card.id)) return state;
+
+  const neighbors = hexNeighbors(championCoord);
+  const enemyCoords: HexCoord[] = [];
+  for (const n of neighbors) {
+    const nTile = getTile(n, newState.board);
+    if (nTile?.occupant && nTile.occupant.playerId !== champ.playerId) {
+      enemyCoords.push(n);
+    }
+  }
+
+  const results: string[] = [];
+  for (const defCoord of enemyCoords) {
+    const result = calculateCombat(newState.board, championCoord, defCoord);
+    if (!result) continue;
+
+    const defTile = getTile(defCoord, newState.board);
+    if (!defTile?.occupant) continue;
+
+    const defender = defTile.occupant;
+    defender.currentHealth = result.defenderRemainingHealth;
+
+    if (result.defenderDestroyed) {
+      const defPlayer = newState.players[defender.playerId];
+      defPlayer.discardPile.push(defender.card);
+      defTile.occupant = null;
+      results.push(`${result.defenderName} took ${result.damage} damage — DESTROYED`);
+      checkElimination(newState, defender.playerId);
+    } else {
+      results.push(`${result.defenderName} took ${result.damage} damage (${defender.currentHealth} HP)`);
+    }
+  }
+
+  newState.usedAbilityChampions.add(champ.card.id);
+  newState.attackedChampions.add(champ.card.id);
+  newState.turnActionType = "attack";
+  newState.lastCombatResult = null;
+
+  if (results.length > 0) {
+    newState.log.push(
+      `${champ.card.name} used Cleave! ${results.join("; ")}.`
+    );
+  } else {
+    newState.log.push(`${champ.card.name} used Cleave but hit no enemies.`);
+  }
+
+  return newState;
+}
+
+export function previewBruiserAbility(
+  state: GameState,
+  attackerCoord: HexCoord,
+  defenderCoord: HexCoord
+): CombatResult | null {
+  const result = calculateCombat(state.board, attackerCoord, defenderCoord);
+  if (!result) return null;
+
+  const attackerTile = getTile(attackerCoord, state.board);
+  if (!attackerTile?.occupant) return null;
+
+  const maxHeal = attackerTile.occupant.card.maxHealth - attackerTile.occupant.currentHealth;
+  result.attackerHealing = Math.min(result.damage, maxHeal);
+  return result;
+}
+
+export function resolveBruiserAbility(
+  state: GameState,
+  attackerCoord: HexCoord,
+  defenderCoord: HexCoord
+): GameState {
+  const newState = cloneState(state);
+
+  const result = calculateCombat(newState.board, attackerCoord, defenderCoord);
+  if (!result) return state;
+
+  const attackerTile = getTile(attackerCoord, newState.board);
+  const defenderTile = getTile(defenderCoord, newState.board);
+  if (!attackerTile?.occupant || !defenderTile?.occupant) return state;
+
+  const attacker = attackerTile.occupant;
+  const defender = defenderTile.occupant;
+
+  defender.currentHealth = result.defenderRemainingHealth;
+
+  const maxHeal = attacker.card.maxHealth - attacker.currentHealth;
+  const healing = Math.min(result.damage, maxHeal);
+  attacker.currentHealth = Math.min(attacker.card.maxHealth, attacker.currentHealth + result.damage);
+  result.attackerHealing = healing;
+
+  newState.lastCombatResult = result;
+  newState.usedAbilityChampions.add(result.attackerId);
+  newState.attackedChampions.add(result.attackerId);
+  newState.turnActionType = "attack";
+
+  if (result.defenderDestroyed) {
+    const defPlayer = newState.players[defender.playerId];
+    defPlayer.discardPile.push(defender.card);
+    defenderTile.occupant = null;
+
+    attacker.position = { q: defenderCoord.q, r: defenderCoord.r };
+    defenderTile.occupant = attacker;
+    attackerTile.occupant = null;
+
+    newState.log.push(
+      `${result.attackerName} used Lifesteal on ${result.defenderName} for ${result.damage} damage (healed ${healing} HP) — ${result.defenderName} was destroyed! ${result.attackerName} advances.`
+    );
+    checkElimination(newState, defender.playerId);
+  } else {
+    newState.log.push(
+      `${result.attackerName} used Lifesteal on ${result.defenderName} for ${result.damage} damage, healing ${healing} HP. (${defender.currentHealth} HP remaining)`
+    );
+  }
+
+  return newState;
+}
+
+export function getValidDeploymentTiles(
+  state: GameState,
+  playerIndex: number
+): HexCoord[] {
+  const friendlyPositions = state.board
+    .filter((t) => t.occupant && t.occupant.playerId === playerIndex)
+    .map((t) => t.coord);
+
+  const seen = new Set<string>();
+  const candidates: HexCoord[] = [];
+
+  for (const pos of friendlyPositions) {
+    for (const neighbor of hexNeighbors(pos)) {
+      const key = `${neighbor.q},${neighbor.r}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      const tile = getTile(neighbor, state.board);
+      if (!tile || tile.occupant) continue;
+
+      const adjacentToEnemy = hexNeighbors(neighbor).some((n2) => {
+        const t = getTile(n2, state.board);
+        return t?.occupant && t.occupant.playerId !== playerIndex;
+      });
+
+      if (!adjacentToEnemy) {
+        candidates.push(neighbor);
+      }
+    }
+  }
+
+  return candidates;
 }
 
 export function playChampionFromHand(
@@ -486,10 +689,7 @@ export function playChampionFromHand(
   const cardIndex = player.hand.findIndex((c) => c.id === cardId);
   if (cardIndex === -1) return state;
 
-  const validPlacements = player.spawnZone.filter((coord) => {
-    const tile = getTile(coord, newState.board);
-    return tile && !tile.occupant;
-  });
+  const validPlacements = getValidDeploymentTiles(newState, newState.currentPlayerIndex);
 
   if (!validPlacements.some((v) => hexEquals(v, position))) return state;
 
@@ -508,6 +708,7 @@ export function playChampionFromHand(
 
   newState.hasActed = true;
   newState.turnActionType = "deploy";
+  newState.movedChampions.add(card.id);
   newState.log.push(
     `${FACTION_THEMES[player.factionId].name} deployed ${card.name} to the battlefield.`
   );
@@ -681,6 +882,7 @@ function cloneState(state: GameState): GameState {
     turnOrder: [...state.turnOrder],
     movedChampions: new Set(state.movedChampions),
     attackedChampions: new Set(state.attackedChampions),
+    usedAbilityChampions: new Set(state.usedAbilityChampions),
     draftSelections: new Map(state.draftSelections),
     log: [...state.log],
     lastCombatResult: state.lastCombatResult

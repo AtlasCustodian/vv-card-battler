@@ -9,6 +9,8 @@ interface ChampionTokenProps {
   selected?: boolean;
   isCurrentPlayer?: boolean;
   onClick?: () => void;
+  onMouseEnter?: (e: React.MouseEvent) => void;
+  onMouseLeave?: () => void;
 }
 
 export default function ChampionToken({
@@ -16,6 +18,8 @@ export default function ChampionToken({
   selected = false,
   isCurrentPlayer = false,
   onClick,
+  onMouseEnter,
+  onMouseLeave,
 }: ChampionTokenProps) {
   const theme = FACTION_THEMES[champion.card.factionId];
   const healthPct = champion.currentHealth / champion.card.maxHealth;
@@ -25,6 +29,8 @@ export default function ChampionToken({
       className={`champion-token ${onClick ? "cursor-pointer" : ""}`}
       style={{ "--token-color": `${theme.primary}80` } as React.CSSProperties}
       onClick={onClick}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
     >
       {/* Glow ring */}
       <circle
